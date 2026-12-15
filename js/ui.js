@@ -68,10 +68,15 @@ async function saveFile(filename, data, type) {
   if (_dl) { try { await _dl.save({ filename, data }); toast('Saved ' + filename + '.', 'good'); } catch (e) { if (!e || e.code !== 'declined') toast('The file could not be saved here.', 'bad'); } return; }
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); toast('Downloaded ' + filename + '.', 'good'); } catch (e) { toast('The file could not be saved here.', 'bad'); }
 }
+/* A typed name such as "=HYPERLINK(...)" must reach Excel as text, not as a formula. Plain numbers, negative ones too, stay numbers. */
+function exportCell(c) {
+  const s = String(c == null ? '' : c);
+  return /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s) ? "'" + s : s;
+}
 function exportRows(name, header, rows) {
-  const csv = '﻿' + [header].concat(rows).map(r => r.map(c => { const s = String(c == null ? '' : c); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
+  const csv = '﻿' + [header].concat(rows).map(r => r.map(c => { const s = exportCell(c); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
   if (canSave()) return saveFile(name + '.csv', csv, 'text/csv');
-  const tsv = [header].concat(rows).map(r => r.join('\t')).join('\n');
+  const tsv = [header].concat(rows).map(r => r.map(c => exportCell(c).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
   try { navigator.clipboard.writeText(tsv).then(() => toast('Copied. Paste it into Excel.', 'good'), () => toast('Copy was blocked by the browser.', 'bad')); } catch (e) { toast('Copy was blocked by the browser.', 'bad'); }
 }
 const ExportBtn = ({ name, header, rows }) => html`<button class="btn" onClick=${() => exportRows(name, header, rows)}>${canSave() ? 'Export to Excel' : 'Copy for Excel'}</button>`;
